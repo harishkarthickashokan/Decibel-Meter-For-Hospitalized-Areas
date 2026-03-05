@@ -1,0 +1,108 @@
+const int MIC_PIN = A0;
+const int LED_PIN = D1;
+
+const int SAMPLE_WINDOW = 50;
+const float VOLTAGE_REF = 3.3;
+const int ADC_RESOLUTION = 1024;
+
+const int QUIET_THRESHOLD = 40;
+const int LOUD_THRESHOLD = 60;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+  
+  Serial.println("\n=== Decibel Meter Started ===");
+  Serial.println("Microphone Module: Ready");
+  Serial.println("LED Indicator: Ready");
+  Serial.println("============================\n");
+}
+
+void loop() {
+  float soundLevel = measureSound();
+  float decibels = calculateDecibels(soundLevel);
+  controlLED(decibels);
+  displayData(decibels);
+  delay(100);
+}
+
+float measureSound() {
+  unsigned long startMillis = millis();
+  unsigned int peakToPeak = 0;
+  unsigned int signalMax = 0;
+  unsigned int signalMin = 1024;
+  unsigned int sample;
+  
+  while (millis() - startMillis < SAMPLE_WINDOW) {
+    sample = analogRead(MIC_PIN);
+    
+    if (sample < 1024) {
+      if (sample > signalMax) {
+        signalMax = sample;
+      }
+      if (sample < signalMin) {
+        signalMin = sample;
+      }
+    }
+  }
+  
+  peakToPeak = signalMax - signalMin;
+  float voltage = (peakToPeak * VOLTAGE_REF) / ADC_RESOLUTION;
+  
+  return voltage;
+}
+
+float calculateDecibels(float voltage) {
+  if (voltage < 0.001) {
+    voltage = 0.001;
+  }
+  
+  float decibels = 20.0 * log10(voltage / 0.001);
+  decibels = decibels + 30;
+  
+  if (decibels < 0) decibels = 0;
+  if (decibels > 120) decibels = 120;
+  
+  return decibels;
+}
+
+void controlLED(float decibels) {
+  if (decibels < QUIET_THRESHOLD) {
+    digitalWrite(LED_PIN, LOW);
+  } 
+  else if (decibels >= LOUD_THRESHOLD) {
+    digitalWrite(LED_PIN, HIGH);
+  }
+  else {
+    static unsigned long lastBlink = 0;
+    if (millis() - lastBlink > 500) {
+      digitalWrite(LED_PIN, !digitalRead(LED_PIN));
+      lastBlink = millis();
+    }
+  }
+}
+
+void displayData(float decibels) {
+  Serial.print("Sound Level: ");
+  Serial.print(decibels, 1);
+  Serial.print(" dB  |  ");
+  
+  Serial.print("[");
+  int bars = map(decibels, 0, 100, 0, 20);
+  for (int i = 0; i < bars; i++) {
+    Serial.print("=");
+  }
+  for (int i = bars; i < 20; i++) {
+    Serial.print(" ");
+  }
+  Serial.print("]  |  ");
+  
+  if (decibels < QUIET_THRESHOLD) {
+    Serial.println("QUIET");
+  } else if (decibels >= LOUD_THRESHOLD) {
+    Serial.println("LOUD!");
+  } else {
+    Serial.println("MEDIUM");
+  }
+}
